@@ -79,9 +79,13 @@ def from_grib_date_time(message, date_key="dataDate", time_key="dataTime", epoch
 def to_grib_date_time(
     message, time_ns, date_key="dataDate", time_key="dataTime", epoch=DEFAULT_EPOCH
 ):
-    # type: (abc.MutableField, int, str, str, datetime.datetime) -> None
-    time_s = time_ns.astype(np.int64) * 1e-9
-    time = epoch + datetime.timedelta(seconds=time_s)
+    # type: (abc.MutableField, T.Union[int, np.integer, np.datetime64], str, str, datetime.datetime) -> None
+    timestamp = np.asarray(time_ns)
+    if timestamp.dtype.kind == "M":
+        time_us = timestamp.astype("datetime64[us]").astype(np.int64).item()
+    else:
+        time_us = int(timestamp.item()) // 1_000
+    time = epoch + datetime.timedelta(microseconds=time_us)
     datetime_iso = str(time)
     message[date_key] = int(datetime_iso[:10].replace("-", ""))
     message[time_key] = int(datetime_iso[11:16].replace(":", ""))
