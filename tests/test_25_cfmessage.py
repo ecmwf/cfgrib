@@ -17,14 +17,36 @@ def test_from_grib_date_time() -> None:
     assert result == 1467834240
 
 
-def test_to_grib_date_time() -> None:
+@pytest.mark.parametrize("unit", ["ns", "us", "ms", "s"])
+def test_to_grib_date_time(unit: str) -> None:
     message = {}  # type: T.Dict[str, T.Any]
-    datetime_ns = np.datetime64("2001-10-11T01:01:00", "ns")
+    timestamp = np.datetime64("2001-10-11T01:01:00", "ns").astype(f"datetime64[{unit}]")
 
-    cfmessage.to_grib_date_time(message, datetime_ns)
+    cfmessage.to_grib_date_time(message, timestamp)
 
     assert message["dataDate"] == 20011011
     assert message["dataTime"] == 101
+
+
+@pytest.mark.parametrize(
+    ("timestamp", "date", "time"),
+    [
+        pytest.param(-1, 19691231, 2359, id="python-int"),
+        pytest.param(np.int64(-1), 19691231, 2359, id="numpy-signed"),
+        pytest.param(np.uint64(2**63), 22620411, 2347, id="numpy-unsigned"),
+        pytest.param(
+            np.datetime64("2500-01-02T12:30", "us"), 25000102, 1230, id="beyond-ns-range"
+        ),
+    ],
+)
+def test_to_grib_date_time_range(
+    timestamp: T.Union[int, np.integer, np.datetime64], date: int, time: int
+) -> None:
+    message = {}  # type: T.Dict[str, T.Any]
+
+    cfmessage.to_grib_date_time(message, timestamp)
+
+    assert message == {"dataDate": date, "dataTime": time}
 
 
 def test_from_grib_step() -> None:
