@@ -31,8 +31,6 @@ env:
 jobs:
   ci-approval:
     runs-on: ubuntu-latest
-    permissions:
-      pull-requests: write
     steps:
       - uses: ecmwf/ci-infrastructure/actions/require-ci-approval@main
 
