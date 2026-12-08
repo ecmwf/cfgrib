@@ -15,10 +15,6 @@ ref = "develop"
 compiler-inputs = []
 python-version-input = "python-version"
 
-[[trigger-downstream]]
-repo = "ecmwf/earthkit-data"
-ref = "develop"
-
 [matrix.test]
 triggers = ["upstream-change", "rebuild-request"]
 
