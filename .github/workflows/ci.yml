@@ -47,7 +47,7 @@ jobs:
           client-id: ${{ vars.CI_READER_APP_CLIENT_ID }}
           private-key: ${{ secrets.CI_READER_APP_PRIVATE_KEY }}
           repositories: cfgrib,ecbuild,eccodes,eccodes-python,eckit,findlibs,stack-dependencies
-          permissions: contents:read actions:read
+          permissions: contents:read actions:read pull-requests:read
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
