@@ -202,3 +202,10 @@ def test_alternating_scanning_mercator() -> None:
     assert np.isnan(values[5])
     assert values[760500] == 1.5
     values_all = ds.variables["shww"].data[:]
+
+    # points in rows stored from east to west: open sea at 3.2S 164.9E, land at 40.8N 86.5W
+    latitude, longitude = ds.latitude.values, ds.longitude.values
+    assert np.allclose([latitude[757983], longitude[757983]], [-3.150474, 164.932499])
+    assert values_all[757983] == 1.5
+    assert np.allclose([latitude[2017617], longitude[2017617]], [40.751805, 273.457213])
+    assert np.isnan(values_all[2017617])
