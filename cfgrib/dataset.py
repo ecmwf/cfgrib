@@ -325,16 +325,27 @@ def expand_item(item, shape):
 
 
 def get_values_in_order(message, shape):
-    # type: (abc.Field, T.Tuple[int]) -> np.ndarray
+    # type: (abc.Field, T.Tuple[int, ...]) -> np.ndarray
     # inform the data provider to return missing values as missing_value
     values = message["values"]
-    # for 2D array (lat/lon) re-arrange if alternative row scanning
-    if len(shape) == 2 and message.get("alternativeRowScanning", False):
-        values = values.copy().reshape(shape)
-        values[1::2, :] = values[1::2, ::-1]
-        return values.flatten()
-    else:
+    if not message.get("alternativeRowScanning", False):
         return values
+    if len(shape) != 2:
+        # grids represented with just 1 dimension (e.g. mercator) have rows too, but their values
+        # only follow the latitudes and longitudes if the first row is stored from west to east
+        rows_shape = (message.get("Ny"), message.get("Nx"))
+        if (
+            message.get("iScansNegatively", False)
+            or message.get("jPointsAreConsecutive", False)
+            or None in rows_shape
+            or np.prod(rows_shape) != np.size(values)
+        ):
+            return values
+        shape = rows_shape
+    # re-arrange, as the latitudes and longitudes go the same way in every row
+    values = np.array(values).reshape(shape)
+    values[1::2, :] = values[1::2, ::-1]
+    return values.flatten()
 
 
 @attr.attrs(auto_attribs=True)
