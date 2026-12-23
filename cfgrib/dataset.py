@@ -394,6 +394,28 @@ GRID_TYPES_2D_NON_DIMENSION_COORDS = {
 }
 
 
+def get_longitudes_in_order(first: abc.Field) -> np.ndarray:
+    # ecCodes sorts distinctLongitudes numerically, not in the order of the field values.
+    longitudes = np.array(first["distinctLongitudes"], ndmin=1)
+    start = first.get("longitudeOfFirstGridPointInDegrees")
+    if start is None or longitudes.size < 2:
+        return longitudes
+    direction = -1 if first.get("iScansNegatively", False) else 1
+    if (float(longitudes[0]) - start) % 360 == 0 and direction * (
+        float(longitudes[-1]) - float(longitudes[0])
+    ) > 0:
+        return longitudes
+    # Rotate the axis at the first column; a full 2-D grid of longitudes is not needed.
+    ordered = np.sort(longitudes)[::direction]
+    distances = np.abs((ordered.astype(float) - start + 180) % 360 - 180)
+    offset = int(np.argmin(distances))
+    if not np.isclose(distances[offset], 0):
+        return longitudes
+    if offset:
+        return np.concatenate((ordered[offset:], ordered[:offset] + direction * 360.0))
+    return ordered
+
+
 def build_geography_coordinates(
     first: abc.Field, encode_cf: T.Sequence[str], errors: str, log: logging.Logger = LOG
 ) -> T.Tuple[T.Tuple[str, ...], T.Tuple[int, ...], T.Dict[str, Variable]]:
@@ -411,7 +433,7 @@ def build_geography_coordinates(
             geo_coord_vars["latitude"].attributes["stored_direction"] = "decreasing"
         geo_coord_vars["longitude"] = Variable(
             dimensions=("longitude",),
-            data=np.array(first["distinctLongitudes"], ndmin=1),
+            data=get_longitudes_in_order(first),
             attributes=COORD_ATTRS["longitude"],
         )
     elif "geography" in encode_cf and grid_type in GRID_TYPES_2D_NON_DIMENSION_COORDS:
@@ -554,10 +576,10 @@ def build_variable_components(
             log.debug(f"cache hit for {cache_key}; using cached geometry")
             geo_coords = GEOCACHE[cache_key]
         else:
-            geo_coords = build_geography_coordinates(index.first(), encode_cf, errors)
+            geo_coords = build_geography_coordinates(first, encode_cf, errors)
             GEOCACHE[cache_key] = geo_coords
     else:
-        geo_coords = build_geography_coordinates(index.first(), encode_cf, errors)
+        geo_coords = build_geography_coordinates(first, encode_cf, errors)
 
     geo_dims, geo_shape, geo_coord_vars = geo_coords
     dimensions = header_dimensions + geo_dims
