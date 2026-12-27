@@ -29,11 +29,19 @@ class CfGribDataStore(AbstractDataStore):
         self,
         filename: T.Union[str, abc.Fieldset[abc.Field], abc.MappingFieldset[T.Any, abc.Field]],
         lock: T.Union[T.ContextManager[T.Any], None] = None,
+        _index: T.Optional[messages.FileIndex] = None,
         **backend_kwargs: T.Any,
     ):
         if lock is None:
             lock = ECCODES_LOCK
         self.lock = ensure_lock(lock)  # type: ignore
+        if _index is not None:
+            # The file has already been indexed with these options.
+            backend_kwargs.pop("indexpath", None)
+            backend_kwargs.pop("ignore_keys", None)
+            filtered = _index.subindex(backend_kwargs.pop("filter_by_keys", {}))
+            self.ds = dataset.open_from_index(filtered, **backend_kwargs)
+            return
         if isinstance(filename, (str, pathlib.PurePath)):
             opener = dataset.open_file
         else:
@@ -109,9 +117,11 @@ class CfGribBackend(BackendEntrypoint):
         coords_as_attributes: T.Dict[str, str] = {},
         cache_geo_coords: bool = True,
         values_dtype: np.dtype = messages.DEFAULT_VALUES_DTYPE,
+        _index: T.Optional[messages.FileIndex] = None,
     ) -> xr.Dataset:
         store = CfGribDataStore(
             filename_or_obj,
+            _index=_index,
             indexpath=indexpath,
             filter_by_keys=filter_by_keys,
             read_keys=read_keys,
