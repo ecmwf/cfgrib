@@ -257,6 +257,33 @@ def test_OnDiskArray() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "westward,start,distinct,expected",
+    [
+        (False, 179.5, [-179.5, 179.5, 180], [179.5, 180, 180.5]),
+        (True, -179.5, [-180, -179.5, 179.5], [-179.5, -180, -180.5]),
+        (True, 2, [0, 1, 2], [2, 1, 0]),
+        (False, 359, [-1, 0, 1], [-1, 0, 1]),
+    ],
+)
+def test_longitude_column_order(westward, start, distinct, expected) -> None:
+    field = {
+        "gridType": "regular_ll",
+        "Nx": 3,
+        "Ny": 2,
+        "distinctLatitudes": [1, 0],
+        "distinctLongitudes": distinct,
+        "longitudeOfFirstGridPointInDegrees": start,
+        "iScansNegatively": westward,
+        "paramId": 167,
+        "shortName": "2t",
+        "values": [[1, 2, 3], [4, 5, 6]],
+    }
+    ds = dataset.open_fieldset([field], cache_geo_coords=False)
+    np.testing.assert_array_equal(ds.variables["longitude"].data, expected)
+    np.testing.assert_array_equal(ds.variables["2t"].data[()], field["values"])
+
+
 def test_open_fieldset_dict() -> None:
     fieldset = {
         -10: {
