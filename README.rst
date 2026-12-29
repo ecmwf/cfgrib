@@ -297,6 +297,13 @@ you can use:
         history:                 ...
 
 
+Two messages for the same variable can have the same coordinates, for example
+when averages over different intervals end at the same forecast step.
+Only one value fits at each position. By default *cfgrib* logs a warning with
+the number of skipped messages. Pass ``backend_kwargs={'errors': 'raise'}``
+to stop instead, or use ``filter_by_keys`` to select the interval you need.
+
+
 Automatic filtering
 -------------------
 

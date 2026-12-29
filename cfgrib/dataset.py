@@ -486,6 +486,21 @@ def read_data_var_attrs(first: abc.Field, extra_keys: T.List[str]) -> T.Dict[str
     return attributes
 
 
+def _report_skipped_messages(
+    skipped: int, param_id: T.Any, errors: str, log: logging.Logger
+) -> None:
+    """Report fields that would be hidden by overlapping coordinates."""
+    if not skipped or errors == "ignore":
+        return
+    msg = (
+        f"skipping {skipped} message{'s' if skipped != 1 else ''} for paramId={param_id}: "
+        "multiple messages have the same coordinates"
+    )
+    if errors == "raise":
+        raise ValueError(msg)
+    log.warning(msg)
+
+
 def build_variable_components(
     index: abc.Index[T.Any, abc.Field],
     encode_cf: T.Sequence[str] = (),
@@ -575,7 +590,9 @@ def build_variable_components(
             header_value_index[dim] = {coord_vars[dim].data.item(): 0}
         else:
             header_value_index[dim] = {v: i for i, v in enumerate(coord_vars[dim].data.tolist())}
+    message_count = 0
     for header_values, message_ids in index.iter_index():
+        message_count += len(message_ids)
         header_indexes = []  # type: T.List[int]
         for dim in header_dimensions + extra_dims:
             header_value = header_values[index.index_keys.index(coord_name_key_map.get(dim, dim))]
@@ -598,6 +615,12 @@ def build_variable_components(
 
                     extra_coords_data[coord_name][header_value] = coord_value
         offsets[tuple(header_indexes)] = message_ids
+
+    # OnDiskArray reads one message per set of coordinates.
+    _report_skipped_messages(
+        message_count - len(offsets), data_var_attrs.get("GRIB_paramId"), errors, log
+    )
+
     missing_value = data_var_attrs.get("missingValue", messages.MISSING_VAUE_INDICATOR)
     on_disk_array = OnDiskArray(
         index=index,
@@ -699,6 +722,7 @@ def build_dataset_components(
                 var_index,
                 encode_cf,
                 filter_by_keys,
+                log=log,
                 errors=errors,
                 squeeze=squeeze,
                 read_keys=read_keys,

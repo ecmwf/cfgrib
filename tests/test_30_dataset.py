@@ -398,3 +398,35 @@ def test_float64_values_dtype() -> None:
     assert res.variables["t2m"].data.dtype == np.dtype("float64")
     assert res.variables["latitude"].data.dtype == np.dtype("float64")
     assert res.variables["longitude"].data.dtype == np.dtype("float64")
+
+
+def test_overlapping_messages(caplog: pytest.LogCaptureFixture) -> None:
+    field = {
+        "gridType": "regular_ll",
+        "md5GridSection": "test_grid",
+        "Nx": 2,
+        "Ny": 2,
+        "distinctLatitudes": [10.0, 0.0],
+        "distinctLongitudes": [0.0, 10.0],
+        "paramId": 228,
+        "shortName": "tp",
+        "stepType": "avg",
+        "startStep": 0,
+        "endStep": 12,
+        "values": [[1, 2], [3, 4]],
+    }
+    shorter = dict(field, startStep=6, values=[[5, 6], [7, 8]])
+    fields = [field, shorter]
+
+    result = dataset.open_fieldset(fields)
+    assert np.array_equal(result.variables["tp"].data[()], field["values"])
+    assert "skipping 1 message" in caplog.text
+    assert "paramId=228" in caplog.text
+
+    caplog.clear()
+    dataset.open_fieldset(fields, filter_by_keys={"startStep": 6})
+    dataset.open_fieldset(fields, errors="ignore")
+    assert not caplog.records
+
+    with pytest.raises(ValueError, match="skipping 1 message"):
+        dataset.open_fieldset(fields, errors="raise")
