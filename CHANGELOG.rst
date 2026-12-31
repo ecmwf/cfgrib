@@ -8,6 +8,10 @@ unreleased
 - Setup and apply linters via pre-commit.
   See `#439 <https://github.com/ecmwf/cfgrib/pull/439>`_.
 
+- Fixed the order of the values on grids that are not represented as 2D (e.g. mercator)
+  and stored from west to east with alternativeRowScanning=1: every second row was reversed.
+  See `#468 <https://github.com/ecmwf/cfgrib/pull/468>`_.
+
 
 0.9.15.1 (2025-09-30)
 ---------------------

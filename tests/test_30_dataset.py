@@ -379,6 +379,35 @@ def test_alternating_rows() -> None:
     assert np.all(np.isclose(res.variables["t2m"].data[85, 0:3], west_ref, 0.0001))
 
 
+def test_get_values_in_order() -> None:
+    message = {"values": np.arange(6.0), "Nx": 3, "Ny": 2, "alternativeRowScanning": 1}
+    for shape in [(2, 3), (6,)]:
+        for values in [np.arange(6.0), list(range(6))]:
+            res = dataset.get_values_in_order({**message, "values": values}, shape)  # type: ignore
+            assert res.tolist() == [0, 1, 2, 5, 4, 3]
+
+    # the first row is not stored from west to east, no rows, rows that don't fit
+    for keys in [
+        {"iScansNegatively": 1},
+        {"jPointsAreConsecutive": 1},
+        {"Nx": 6, "Ny": 1},
+        {"Nx": 4, "Ny": 2},
+        {"Nx": None},
+    ]:
+        res = dataset.get_values_in_order({**message, **keys}, (6,))  # type: ignore
+        assert res.tolist() == [0, 1, 2, 3, 4, 5]
+
+    # values that don't fit a 2D grid are an error
+    for shape in [(2, 4), (1, 7)]:
+        with pytest.raises(ValueError):
+            dataset.get_values_in_order(message, shape)  # type: ignore
+
+    # ecCodes returns a float for a grid with only one point
+    message = {"values": 1.5, "Nx": 1, "Ny": 1, "alternativeRowScanning": 1}
+    for shape in [(1, 1), (1,)]:
+        assert dataset.get_values_in_order(message, shape) == 1.5  # type: ignore
+
+
 def test_missing_field_values() -> None:
     res = dataset.open_file(TEST_DATA_MISSING_VALS)
     t2 = res.variables["t2m"]
