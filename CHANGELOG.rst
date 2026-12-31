@@ -8,6 +8,9 @@ unreleased
 - Setup and apply linters via pre-commit.
   See `#439 <https://github.com/ecmwf/cfgrib/pull/439>`_.
 
+- Reduce memory use when reading a geographic subset across multiple GRIB fields.
+  See `#311 <https://github.com/ecmwf/cfgrib/issues/311>`_.
+
 
 0.9.15.1 (2025-09-30)
 ---------------------

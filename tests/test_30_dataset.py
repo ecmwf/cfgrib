@@ -398,3 +398,108 @@ def test_float64_values_dtype() -> None:
     assert res.variables["t2m"].data.dtype == np.dtype("float64")
     assert res.variables["latitude"].data.dtype == np.dtype("float64")
     assert res.variables["longitude"].data.dtype == np.dtype("float64")
+
+
+@pytest.mark.parametrize("dtype", [np.dtype("float32"), np.dtype("float64")])
+@pytest.mark.parametrize(
+    "item",
+    [
+        (slice(None), slice(None), slice(None), 18, 19),
+        (slice(3), 0, slice(None), slice(8, 24, 3), slice(None, None, -2)),
+        (slice(2), slice(1), 0, -1, slice(1, 7)),
+        (slice(1), 0, 0, slice(4, 4), slice(None)),
+        (0, 0, 0, 0, 0),
+    ],
+)
+def test_selected_fields_do_not_keep_full_grids(item: T.Any, dtype: np.dtype) -> None:
+    data = dataset.open_file(TEST_DATA, indexpath="", values_dtype=dtype).variables["t"].data
+    assert isinstance(data, dataset.OnDiskArray)
+    actual = data[item]
+    expected = data.build_array()[item]
+    np.testing.assert_array_equal(actual, expected)
+    assert actual.dtype == expected.dtype == dtype
+    owner = actual
+    while isinstance(owner.base, np.ndarray):
+        owner = owner.base
+    assert owner.nbytes == actual.nbytes
+
+
+@pytest.mark.parametrize(
+    "path,name,item",
+    [
+        (TEST_DATA_ALTERNATE_ROWS, "t2m", (slice(83, 87), slice(2, 290, 7))),
+        (TEST_DATA_MISSING_VALS, "t2m", (slice(None), slice(None, None, 2), 1)),
+    ],
+)
+def test_selection_preserves_scanning_and_missing_values(
+    path: str, name: str, item: T.Any
+) -> None:
+    data = dataset.open_file(path, indexpath="").variables[name].data
+    assert isinstance(data, dataset.OnDiskArray)
+    np.testing.assert_array_equal(data[item], data.build_array()[item])
+
+
+def test_one_dimensional_geography() -> None:
+    path = os.path.join(SAMPLE_DATA_FOLDER, "reduced_gg.grib")
+    data = dataset.open_file(path, indexpath="").variables["u10"].data
+    assert isinstance(data, dataset.OnDiskArray)
+    actual = data[(slice(11, 31, 3),)]
+    np.testing.assert_array_equal(actual, data.build_array()[11:31:3])
+    assert actual.flags.owndata
+
+
+@pytest.mark.parametrize("dtype", [np.dtype("float32"), np.dtype("float64")])
+@pytest.mark.parametrize(
+    "values",
+    [
+        7,
+        [1, 2],
+        [[1, 2], [3, 4], [5, 6]],
+        [np.finfo(np.float32).max, "287.5"] * 3,
+        [np.float16(271.25), "nan"],
+        [True, "0"] * 3,
+    ],
+)
+def test_fieldset_subset(values: T.Any, dtype: np.dtype) -> None:
+    field = {
+        "gridType": "regular_ll",
+        "Nx": 2,
+        "Ny": 3,
+        "distinctLatitudes": [-10.0, 0.0, 10.0],
+        "distinctLongitudes": [0.0, 10.0],
+        "paramId": 167,
+        "shortName": "2t",
+        "values": values,
+    }
+    ds = dataset.open_fieldset({-10: field}, values_dtype=dtype, cache_geo_coords=False)
+    data = ds.variables["2t"].data
+    assert isinstance(data, dataset.OnDiskArray)
+    expected = data.build_array()
+    assert expected.shape == (3, 2)
+    np.testing.assert_array_equal(data[1:, 0], expected[1:, 0])
+    np.testing.assert_array_equal(data[0, 0], expected[0, 0])
+    assert data[1:, 0].dtype == dtype
+
+
+def test_selection_converts_the_whole_field() -> None:
+    data = (
+        dataset.open_file(TEST_DATA_MISSING_VALS, indexpath="", values_dtype=np.dtype("float16"))
+        .variables["t2m"]
+        .data
+    )
+    # The value here is finite, but a missing-value marker elsewhere overflows float16.
+    with np.errstate(over="raise"), pytest.raises(FloatingPointError):
+        data[0, 83, 51]
+
+
+def test_separated_geographic_indices_keep_numpy_axis_order() -> None:
+    fields = [{"values": np.arange(60) + offset} for offset in (0, 60)]
+    data = dataset.OnDiskArray(
+        index=messages.FieldsetIndex.from_fieldset(fields, []),
+        shape=(2, 3, 4, 5),
+        field_id_index={(0,): [0], (1,): [1]},
+        missing_value=-999.0,
+        geo_ndim=3,
+    )
+    key = (slice(None), [0, 2, 1], slice(None), [3, 4, 1])
+    np.testing.assert_array_equal(data[key], data.build_array()[key])
