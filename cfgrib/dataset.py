@@ -340,7 +340,9 @@ def get_values_in_order(message, shape):
 def _select_field(message, shape, selection, dtype):
     # type: (abc.Field, T.Tuple[int, ...], T.Tuple[T.Any, ...], np.dtype) -> T.Any
     """Decode one field and select in geographic order before storing it in the result."""
-    values = np.asarray(get_values_in_order(message, shape))
+    # Match flat assignment's conversion, including mixed-type fieldsets and
+    # overflow checks on cells outside the selection.
+    values = np.asarray(get_values_in_order(message, shape), dtype=dtype)
     try:
         field = values.reshape(shape)
     except ValueError:
@@ -380,7 +382,11 @@ class OnDiskArray:
         # can still require a whole field, but do not retain all fields for one point.
         geo_shape = self.shape[-self.geo_ndim :]
         geo_item = (Ellipsis,) + item[-self.geo_ndim :]
-        selected_shape = np.broadcast_to(np.uint8(0), geo_shape)[geo_item].shape
+        # Only manually constructed arrays have >2 geographic dimensions. For those,
+        # separated advanced indices can move geographic axes before header axes.
+        defer_selection = self.geo_ndim > 2
+        field_item = (Ellipsis,) if defer_selection else geo_item
+        selected_shape = np.broadcast_to(np.uint8(0), geo_shape)[field_item].shape
         result_shape = tuple(len(i) for i in header_item_list) + selected_shape
         array = np.full(result_shape, fill_value=np.nan, dtype=self.dtype)
         for header_indexes, message_ids in self.field_id_index.items():
@@ -392,8 +398,10 @@ class OnDiskArray:
                 break
             message = self.index.get_field(message_ids[0])  # type: ignore
             array[tuple(array_field_indexes)] = _select_field(
-                message, geo_shape, geo_item, self.dtype
+                message, geo_shape, field_item, self.dtype
             )
+        if defer_selection:
+            array = np.asarray(array[geo_item])
 
         array[array == self.missing_value] = np.nan
         for i, it in reversed(list(enumerate(item[: -self.geo_ndim]))):
