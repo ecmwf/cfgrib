@@ -398,3 +398,64 @@ def test_float64_values_dtype() -> None:
     assert res.variables["t2m"].data.dtype == np.dtype("float64")
     assert res.variables["latitude"].data.dtype == np.dtype("float64")
     assert res.variables["longitude"].data.dtype == np.dtype("float64")
+
+
+@pytest.mark.parametrize("dtype", [np.dtype("float32"), np.dtype("float64")])
+@pytest.mark.parametrize(
+    "item",
+    [
+        (slice(None), slice(None), slice(None), 18, 19),
+        (slice(3), 0, slice(None), slice(8, 24, 3), slice(None, None, -2)),
+        (slice(2), slice(1), 0, -1, slice(1, 7)),
+        (slice(1), 0, 0, slice(4, 4), slice(None)),
+        (0, 0, 0, 0, 0),
+    ],
+)
+def test_selected_fields_do_not_keep_full_grids(item: T.Any, dtype: np.dtype) -> None:
+    data = dataset.open_file(TEST_DATA, indexpath="", values_dtype=dtype).variables["t"].data
+    actual = data[item]
+    expected = data.build_array()[item]
+    np.testing.assert_array_equal(actual, expected)
+    assert actual.dtype == expected.dtype == dtype
+    owner = actual
+    while isinstance(owner.base, np.ndarray):
+        owner = owner.base
+    assert owner.nbytes == actual.nbytes
+
+
+@pytest.mark.parametrize(
+    "path,name,item",
+    [
+        (TEST_DATA_ALTERNATE_ROWS, "t2m", (slice(83, 87), slice(2, 290, 7))),
+        (TEST_DATA_MISSING_VALS, "t2m", (slice(None), slice(None, None, 2), 1)),
+    ],
+)
+def test_selection_preserves_scanning_and_missing_values(
+    path: str, name: str, item: T.Any
+) -> None:
+    data = dataset.open_file(path, indexpath="").variables[name].data
+    np.testing.assert_array_equal(data[item], data.build_array()[item])
+
+
+def test_one_dimensional_geography() -> None:
+    path = os.path.join(SAMPLE_DATA_FOLDER, "reduced_gg.grib")
+    data = dataset.open_file(path, indexpath="").variables["u10"].data
+    actual = data[(slice(11, 31, 3),)]
+    np.testing.assert_array_equal(actual, data.build_array()[11:31:3])
+    assert actual.flags.owndata
+
+
+@pytest.mark.parametrize("values", [7, [1, 2], [[1, 2], [3, 4], [5, 6]]])
+def test_fieldset_subset(values: T.Any) -> None:
+    field = {
+        "gridType": "regular_ll",
+        "Nx": 2,
+        "Ny": 3,
+        "distinctLatitudes": [-10.0, 0.0, 10.0],
+        "distinctLongitudes": [0.0, 10.0],
+        "paramId": 167,
+        "shortName": "2t",
+        "values": values,
+    }
+    data = dataset.open_fieldset({-10: field}).variables["2t"].data
+    np.testing.assert_array_equal(data[1:, 0], data.build_array()[1:, 0])
