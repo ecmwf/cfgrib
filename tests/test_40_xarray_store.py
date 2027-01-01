@@ -1,4 +1,7 @@
 import os.path
+import pathlib
+import shutil
+from unittest.mock import patch
 
 import gribapi  # type: ignore
 import numpy as np
@@ -7,7 +10,7 @@ import pytest
 
 xr = pytest.importorskip("xarray")  # noqa
 
-from cfgrib import dataset, xarray_store
+from cfgrib import dataset, messages, xarray_store
 
 SAMPLE_DATA_FOLDER = os.path.join(os.path.dirname(__file__), "sample-data")
 TEST_DATA = os.path.join(SAMPLE_DATA_FOLDER, "era5-levels-members.grib")
@@ -127,6 +130,39 @@ def test_open_datasets() -> None:
 
     assert len(res) > 1
     assert res[0].attrs["GRIB_centre"] == "ecmf"
+
+
+@pytest.mark.parametrize("kwargs", [{"indexpath": ""}, {"backend_kwargs": {"indexpath": ""}}])
+def test_open_datasets_reuses_in_memory_index(tmp_path: pathlib.Path, kwargs: dict) -> None:
+    path = shutil.copy(TEST_DATA_DIFFERENT_STEP_TYPES, tmp_path)
+    # Both variables split again by step type.
+    with patch.object(
+        messages.FileIndex, "from_fieldset", wraps=messages.FileIndex.from_fieldset
+    ) as build:
+        result = xarray_store.open_datasets(path, **kwargs)
+
+    assert build.call_count == 1
+    assert not list(tmp_path.glob("*.idx"))
+    assert len(result) == 2
+    assert {ds.cfrzr.attrs["GRIB_stepType"] for ds in result} == {"instant", "avg"}
+
+
+def test_open_datasets_in_memory_extra_coords() -> None:
+    options = {
+        "indexpath": "",
+        "time_dims": ("forecastMonth", "indexing_time"),
+        "extra_coords": {"time": "number"},
+    }
+    expected = xarray_store.open_dataset(TEST_DATA_NCEP_MONTHLY, backend_kwargs=options)
+    result = xarray_store.open_datasets(TEST_DATA_NCEP_MONTHLY, backend_kwargs=options)
+    xr.testing.assert_identical(result[0].time, expected.time)
+
+
+def test_open_datasets_in_memory_squeeze() -> None:
+    options = {"indexpath": "", "squeeze": False}
+    direct = xarray_store.open_datasets(TEST_DATA_DIFFERENT_STEP_TYPES, **options)
+    nested = xarray_store.open_datasets(TEST_DATA_DIFFERENT_STEP_TYPES, backend_kwargs=options)
+    assert [dict(ds.sizes) for ds in direct] == [dict(ds.sizes) for ds in nested]
 
 
 def test_cached_geo_coords() -> None:

@@ -23,7 +23,7 @@ import typing as T
 import xarray as xr
 
 from . import cfmessage, messages
-from .dataset import DatasetBuildError, open_fileindex
+from .dataset import DatasetBuildError, compute_index_keys, open_fileindex
 
 LOGGER = logging.getLogger(__name__)
 
@@ -91,18 +91,27 @@ def raw_open_datasets(path, backend_kwargs={}, **kwargs):
 
 def open_variable_datasets(path, backend_kwargs={}, **kwargs):
     # type: (str, T.Dict[str, T.Any], T.Any) -> T.List[xr.Dataset]
+    # Match xarray's precedence for direct and nested backend options.
+    options = {**kwargs, **backend_kwargs}
     fileindex_kwargs = {
-        key: backend_kwargs[key]
-        for key in ["filter_by_keys", "indexpath"]
-        if key in backend_kwargs
+        key: options[key] for key in ["filter_by_keys", "indexpath"] if key in options
     }
-    errors = backend_kwargs.get("errors", "warn")
+    reuse_index = fileindex_kwargs.get("indexpath") == ""
+    if reuse_index:
+        # This index also serves each variable and any recursive splits.
+        fileindex_kwargs["index_keys"] = compute_index_keys(
+            options.get("time_dims", ("time", "step")), options.get("extra_coords", {})
+        )
+        fileindex_kwargs["ignore_keys"] = options.get("ignore_keys", [])
+    errors = options.get("errors", "warn")
     stream = messages.FileStream(path, errors=errors)
     index = open_fileindex(stream, computed_keys=cfmessage.COMPUTED_KEYS, **fileindex_kwargs)
     datasets = []  # type: T.List[xr.Dataset]
     for param_id in sorted(index["paramId"]):
         bk = backend_kwargs.copy()
-        bk["filter_by_keys"] = backend_kwargs.get("filter_by_keys", {}).copy()
+        if reuse_index:
+            bk["_index"] = index
+        bk["filter_by_keys"] = options.get("filter_by_keys", {}).copy()
         bk["filter_by_keys"]["paramId"] = param_id
         datasets.extend(raw_open_datasets(path, bk, **kwargs))
     return datasets
@@ -113,7 +122,7 @@ def open_datasets(path, backend_kwargs={}, **kwargs):
     """
     Open a GRIB file grouping incompatible hypercubes to different datasets via simple heuristics.
     """
-    squeeze = backend_kwargs.get("squeeze", True)
+    squeeze = backend_kwargs.get("squeeze", kwargs.get("squeeze", True))
     backend_kwargs = backend_kwargs.copy()
     backend_kwargs["squeeze"] = False
     datasets = open_variable_datasets(path, backend_kwargs=backend_kwargs, **kwargs)
