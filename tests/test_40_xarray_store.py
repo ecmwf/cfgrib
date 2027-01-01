@@ -129,6 +129,18 @@ def test_open_datasets() -> None:
     assert res[0].attrs["GRIB_centre"] == "ecmf"
 
 
+def test_open_datasets_no_compat_future_warning() -> None:
+    import warnings
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", FutureWarning)
+        res = xarray_store.open_datasets(TEST_DATASETS)
+
+    assert len(res) > 1
+    compat_warnings = [w for w in caught if "compat" in str(w.message)]
+    assert compat_warnings == []
+
+
 def test_cached_geo_coords() -> None:
     ds1 = xarray_store.open_dataset(TEST_DATA_MULTIPLE_FIELDS)
     ds2 = xarray_store.open_dataset(
