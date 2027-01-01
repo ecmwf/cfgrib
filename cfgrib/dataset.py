@@ -546,9 +546,9 @@ def build_variable_components(
     header_shape = tuple(coord_vars[d].data.size for d in header_dimensions)
 
     gds_md5sum = index.get("md5GridSection")
-    # If parameter is associated with a single grid definition, try to cache geometry
-    if cache_geo_coords and gds_md5sum and len(gds_md5sum) == 1:
-        md5sum = gds_md5sum[0]
+    # Missing keys are indexed as "undef" and do not identify a shared grid.
+    md5sum = gds_md5sum[0] if gds_md5sum and len(gds_md5sum) == 1 else None
+    if cache_geo_coords and md5sum and md5sum not in ("undef", "unknown"):
         cache_key = (md5sum, tuple(encode_cf))
         if cache_key in GEOCACHE:
             log.debug(f"cache hit for {cache_key}; using cached geometry")

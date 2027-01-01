@@ -299,6 +299,26 @@ def test_open_fieldset_list() -> None:
     assert np.array_equal(res.variables["2t"].data[()], np.array(fieldset[0]["values"]))
 
 
+def test_open_fieldset_without_grid_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(dataset, "GEOCACHE", {})
+    field = {
+        "gridType": "regular_ll",
+        "Nx": 2,
+        "Ny": 2,
+        "distinctLatitudes": [10.0, 0.0],
+        "distinctLongitudes": [0.0, 10.0],
+        "paramId": 167,
+        "shortName": "2t",
+        "values": [[1, 2], [3, 4]],
+    }
+    dataset.open_fieldset([field])
+
+    other = dict(field, distinctLongitudes=[20.0, 30.0])
+    result = dataset.open_fieldset([other])
+    assert np.array_equal(result.variables["longitude"].data, other["distinctLongitudes"])
+    assert not dataset.GEOCACHE
+
+
 def test_open_fieldset_computed_keys() -> None:
     fieldset = [
         {
